@@ -21,7 +21,7 @@ from app.game.tactics import select_safe_move
 from app.infra.config import load_config
 from app.infra.device import select_device
 from app.infra.logging import setup_logging
-from app.api.main import (
+from app.game.fast_policy import (
     _fast_policy_move,
     _legal_moves_with_probs,
 )

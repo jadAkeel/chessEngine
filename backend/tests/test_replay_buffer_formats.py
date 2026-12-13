@@ -24,6 +24,27 @@ def _cfg(capacity: int = 4):
 
 
 class ReplayBufferFormatTests(unittest.TestCase):
+    def test_filter_replay_keeps_best_per_position_without_editing_source(self):
+        from scripts.filter_replay import filter_replay
+
+        cfg = _cfg(capacity=6)
+        buffer = ReplayBuffer(cfg)
+        for index in (1, 2):
+            state, policy, _ = self._sample(index)
+            for value in (0.0, 1.0):
+                buffer.add(state, policy, value)
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / "original"
+            output = Path(folder) / "filtered"
+            buffer.save(str(source))
+            self.assertEqual(filter_replay(source, 1, None, None), 2)
+            self.assertEqual(filter_replay(source, 1, 0, output), 1)
+            self.assertEqual(len(ReplayBuffer.load_from_path(str(source), cfg=cfg)), 4)
+            filtered = ReplayBuffer.load_from_path(str(output), cfg=cfg)
+            self.assertEqual([row[2] for row in filtered.buffer], [1.0, 0.0, 1.0])
+            with self.assertRaises(FileExistsError):
+                filter_replay(source, 1, None, output)
+
     def _sample(self, idx: int):
         state = torch.full((2, 2), float(idx))
         policy = np.array([1.0, 0.0, 0.0], dtype=np.float32)

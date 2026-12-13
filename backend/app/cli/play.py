@@ -15,7 +15,12 @@ def main() -> None:
     args = parser.parse_args()
 
     cfg, logger, device = configure_runtime(args, 'cli.play')
-    engine = Engine(model_path=args.model_path, cfg=cfg, device=device, allow_partial_weights=bool(args.model_path))
+    engine = Engine(
+        model_path=args.model_path or cfg.system.checkpoint_path,
+        cfg=cfg,
+        device=device,
+        allow_partial_weights=bool(args.model_path),
+    )
     board = chess.Board()
     logger.info('Interactive game started on %s', device)
     print('You are White. Enter moves in UCI format such as e2e4.')

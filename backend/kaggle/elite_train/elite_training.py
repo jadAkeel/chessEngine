@@ -25,10 +25,8 @@ CODE_DIR_NAME = os.environ.get("CHESS_CODE_DIR", "chess-engine-code")
 INPUT_ROOT = Path(os.environ.get("KAGGLE_INPUT_ROOT", "/kaggle/input"))
 WORKING_ROOT = Path(os.environ.get("KAGGLE_WORKING_ROOT", "/kaggle/working"))
 
-# The user asked for ~14 h of training; a Kaggle session is capped at 12 h, so it
-# runs as two ~7 h sessions (the second continues from the first's latest). The
-# budget stops cleanly before an iteration that would overrun it, so ITERATIONS
-# is only an upper bound.
+# Resume from the latest checkpoint across sessions. The time budget takes
+# precedence over the iteration count.
 ITERATIONS = os.environ.get("TRAIN_ITERATIONS", "40")
 TIME_BUDGET_HOURS = os.environ.get("TRAIN_TIME_BUDGET_HOURS", "6.8")
 # x2 epochs = 20k steps per 3M-sample buffer. Measured on 2x T4 with the O(batch)

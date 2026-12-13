@@ -19,7 +19,7 @@ from app.cli.lichess_bot import (
     get_api_token,
     should_accept_challenge,
 )
-from app.api.main import (
+from app.game.fast_policy import (
     _is_king_exposed,
     _move_safety_flags,
     _safe_candidate_fallback,

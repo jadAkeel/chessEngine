@@ -21,11 +21,7 @@ from app.infra.logging import setup_logging
 from app.infra.runtime import configure_torch_runtime
 from app.model.checkpoint import load_checkpoint, save_checkpoint
 from app.model.network import ChessNet
-
-# 🔥 الجديد
-from app.training.external_samples import load_external_samples_sharded
-from app.training.external_samples import _sample_hash
-
+from app.training.external_samples import _sample_hash, load_external_samples_sharded
 from app.training.replay_buffer import ReplayBuffer
 from app.training.trainer import evaluate_model_on_samples, train_model
 
@@ -119,7 +115,6 @@ def main() -> None:
 
     total_iterations = max(1, int(args.iterations))
 
-    # 🔥 validation set (small, safe)
     val_samples = []
     logger.info("[INIT] Building validation set...")
 
@@ -154,18 +149,10 @@ def main() -> None:
     elif args.resume:
         raise FileNotFoundError(latest_ckpt)
 
-    # ======================================
-    # 🔁 ITERATIONS LOOP (UNCHANGED LOGIC)
-    # ======================================
-
     for current_iter in range(1, total_iterations + 1):
         logger.info("=" * 60)
         logger.info("ITERATION %s / %s", current_iter, total_iterations)
         logger.info("=" * 60)
-
-        # ======================================
-        # 🔥 STREAM → BUFFER (CORE FIX)
-        # ======================================
 
         # Drop the previous iteration's buffer before allocating the next one.
         # ReplayBuffer preallocates capacity upfront (~12.8 GB of states at
@@ -206,10 +193,6 @@ def main() -> None:
         if not len(train_buffer):
             raise ValueError("No training samples after filtering and validation split")
 
-        # ======================================
-        # 🔥 TRAIN
-        # ======================================
-
         train_stats = train_model(
             model=model,
             optimizer=optimizer,
@@ -222,10 +205,6 @@ def main() -> None:
         )
 
         global_step = int(train_stats["global_step"])
-
-        # ======================================
-        # 🔥 VALIDATION
-        # ======================================
 
         val_stats = evaluate_model_on_samples(
             model,
@@ -251,10 +230,6 @@ def main() -> None:
             raise RuntimeError(
                 f"Iteration {current_iter} produced a non-finite loss; checkpoints left untouched"
             )
-
-        # ======================================
-        # 🔥 SAVE
-        # ======================================
 
         if not args.no_save:
             save_checkpoint(

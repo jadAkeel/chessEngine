@@ -1,6 +1,6 @@
 import chess
 
-from app.api.main import (
+from app.game.fast_policy import (
     _fastmove_complexity,
     _is_king_exposed,
     _move_allows_promotion_threat,

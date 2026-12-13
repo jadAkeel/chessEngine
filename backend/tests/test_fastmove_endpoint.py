@@ -141,3 +141,46 @@ def test_fastmove_rejects_a_finished_game(tiny_engine):
     board = chess.Board("rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3")
     with pytest.raises(api.HTTPException):
         fastmove(FastMoveRequest(fen=board.fen()))
+
+
+def test_history_cannot_reset_the_halfmove_clock():
+    board = _history("g1f3")
+    board.halfmove_clock = 99
+    replay, used = _board_from_request(FastMoveRequest(fen=board.fen(), moves=["g1f3"]))
+    assert not used and replay.halfmove_clock == 99
+
+
+@pytest.mark.parametrize("fen", ["bad fen", "8/8/8/8/8/8/8/8 w - - 0 1"])
+def test_invalid_positions_fail_before_search(tiny_engine, fen):
+    with pytest.raises(api.HTTPException) as error:
+        fastmove(FastMoveRequest(fen=fen))
+    assert error.value.status_code == 400
+
+
+def test_ready_requires_trained_weights(tiny_engine):
+    with pytest.raises(api.HTTPException) as error:
+        api.ready()
+    assert error.value.status_code == 503
+    tiny_engine.checkpoint_sha256 = "sample"
+    assert api.ready()["checkpoint_sha256"] == "sample"
+
+
+def test_packaged_s3_loads_outside_backend_directory(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    model, device = api._load_model()
+    assert model.checkpoint_sha256 == "0fb693e347bac5cc71c4c4375e7a7053d3e292f8f481a1888b1e64244fd778bb"
+    logits, value = model.predict(chess.Board(), device=device)
+    assert logits.shape == (4672,)
+    assert -1 <= value <= 1
+
+
+async def test_simultaneous_room_moves_advance_only_one_ply():
+    manager = api.ConnectionManager()
+    manager.room_fens["demo"] = chess.STARTING_FEN
+    results = await asyncio.gather(
+        manager.play("demo", chess.Move.from_uci("e2e4")),
+        manager.play("demo", chess.Move.from_uci("d2d4")),
+    )
+    assert sorted(result["type"] for result in results) == ["error", "move"]
+    assert all(result["fen"] == manager.room_fens["demo"] for result in results)
+    assert chess.Board(manager.room_fens["demo"]).turn == chess.BLACK

@@ -1,4 +1,7 @@
+import argparse
+
 import chess.pgn
+
 
 def count_games(pgn_path):
     count = 0
@@ -10,5 +13,8 @@ def count_games(pgn_path):
             count += 1
     return count
 
-path = r"C:\Users\10User\Desktop\ai\chessEngine - Copy\backend\data\lichess_db_standard_rated_2013-01.pgn"
-print("Games:", count_games(path))
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Count games in a PGN file.")
+    parser.add_argument("pgn_path")
+    print("Games:", count_games(parser.parse_args().pgn_path))

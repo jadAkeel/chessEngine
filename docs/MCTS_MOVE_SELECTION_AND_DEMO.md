@@ -136,177 +136,44 @@ The API returns:
 - root value
 - optional diagnostics
 
-## Fast Move Path
+## Interactive search
 
-The `/fastmove` endpoint is optimized for interactive frontend play.
+By default, `/fastmove` runs a single search with a time budget. At level 6 the
+base limits are 5 seconds in the opening, 7 in the middlegame and 12 in the
+endgame. Checks, forced replies and capture-heavy positions can add up to two
+seconds, capped at 12 before level scaling. The deadline is cooperative. A batch
+already in progress can finish after the deadline.
 
-It first ranks legal moves from the neural policy, then scores candidates with lightweight tactical and safety checks. If the position is complex or risky, it escalates to adaptive MCTS.
+Set `adaptive` to `false` for a screened policy move without MCTS. Use `/bestmove`
+for a fixed simulation count, or `/predict` to inspect the network's legal move
+ranking. The engine does not update its weights during play.
 
-The response includes:
+## Try the API
 
-- selected move
-- SAN notation
-- source of decision, such as `fast_policy` or `adaptive_mcts`
-- candidate list
-- adaptive-search details
-- timing information
-- diagnostics
+Start the [local service](../README.md#run-locally) first. This Python example
+uses the same move history as the board after 1. e4.
 
-This path is useful for UI responsiveness. `/bestmove` is the simpler fixed-budget MCTS endpoint.
+```python
+import json
+from urllib.request import Request, urlopen
 
-## Run The Backend API
+import chess
 
-From the backend folder:
+board = chess.Board()
+board.push_uci("e2e4")
+payload = {"fen": board.fen(), "moves": ["e2e4"], "depth": 2}
+request = Request(
+    "http://127.0.0.1:8000/fastmove",
+    data=json.dumps(payload).encode(),
+    headers={"Content-Type": "application/json"},
+)
+with urlopen(request, timeout=30) as response:
+    result = json.load(response)
 
-```powershell
-cd backend
-$env:PYTHONPATH="."
-uvicorn app.api.main:app --reload
+assert result["adaptive"]["history"]
+board.push_uci(result["move"])
+print(result["san"], result["source"], result["timing_ms"])
 ```
 
-If no checkpoint exists and this is only a local smoke demo, allow random weights explicitly:
-
-```powershell
-$env:ALLOW_RANDOM_WEIGHTS="1"
-uvicorn app.api.main:app --reload
-```
-
-For real engine play, use a trained checkpoint at the configured path:
-
-```text
-backend/models/best_model.pth
-```
-
-## Health Check
-
-```powershell
-curl http://127.0.0.1:8000/health
-```
-
-Expected shape:
-
-```json
-{
-  "ok": true,
-  "model": true,
-  "device": "cpu"
-}
-```
-
-The device value can differ depending on local hardware and config.
-
-## Predict Demo
-
-`/predict` returns the model value and top legal policy moves without full MCTS.
-
-```powershell
-curl -X POST http://127.0.0.1:8000/predict `
-  -H "Content-Type: application/json" `
-  -d "{\"fen\":\"rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1\",\"topk\":5}"
-```
-
-Use this to inspect raw model intuition.
-
-## Best Move Demo
-
-`/bestmove` runs fixed-budget MCTS.
-
-```powershell
-curl -X POST http://127.0.0.1:8000/bestmove `
-  -H "Content-Type: application/json" `
-  -d "{\"fen\":\"rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1\",\"simulations\":32}"
-```
-
-Expected response shape:
-
-```json
-{
-  "move": "e7e5",
-  "san": "e5",
-  "simulations": 32,
-  "timing_ms": {
-    "validate": 0.0,
-    "total": 0.0
-  }
-}
-```
-
-The exact move and timing depend on the checkpoint, device, and simulation count.
-
-## Fast Move Demo
-
-`/fastmove` uses fast policy scoring and adaptive MCTS when needed.
-
-```powershell
-curl -X POST http://127.0.0.1:8000/fastmove `
-  -H "Content-Type: application/json" `
-  -d "{\"fen\":\"rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1\",\"topk\":16,\"depth\":6,\"max_simulations\":96,\"adaptive\":true}"
-```
-
-Use this endpoint for the frontend-style engine move.
-
-## Frontend Demo
-
-In a second terminal:
-
-```powershell
-cd frontend
-npm install
-npm run dev
-```
-
-Open the Vite URL, usually:
-
-```text
-http://localhost:5173
-```
-
-The frontend sends the current FEN to `/fastmove` when the AI needs to move.
-
-## CLI Play Demo
-
-You can play in the terminal without the frontend:
-
-```powershell
-cd backend
-$env:PYTHONPATH="."
-python -m app.cli.play --config config/default.yaml --device cpu
-```
-
-The CLI starts a game where the user plays White and enters UCI moves such as:
-
-```text
-e2e4
-```
-
-The engine replies with a move selected by MCTS.
-
-## Self-Play Demo
-
-Generate a tiny self-play batch:
-
-```powershell
-cd backend
-$env:PYTHONPATH="."
-python -m app.cli.selfplay --config config/default.yaml --workers 1 --games-per-worker 1 --device cpu
-```
-
-Self-play stores positions with MCTS-improved policy targets and final game values.
-
-## External Training Demo
-
-Run external supervised training:
-
-```powershell
-cd backend
-$env:PYTHONPATH="."
-python -m app.cli.train_external --config config/external_training.yaml
-```
-
-For a small smoke run:
-
-```powershell
-python -m app.cli.train_external --config config/external_training.yaml --iterations 1 --max-val-samples 2 --max-train-samples 4 --train-steps 1 --no-save
-```
-
-This verifies the external data path without writing checkpoints.
+For candidate visits and values, inspect `result["candidates"]`. The reported
+source distinguishes a proven mate, a policy move and an MCTS decision.

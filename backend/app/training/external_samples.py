@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import struct
-import random  # 🔥 أضفناها
+import random
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Iterator
@@ -177,7 +177,6 @@ def load_external_samples_with_stats(
 
     limit = total_raw if max_samples <= 0 or partition is not None else min(total_raw, max_samples)
 
-    # 🔥 Shuffle indices داخل الشارد
     if shuffle_enabled and 0 < limit < total_raw:
         indices = rng.sample(range(total_raw), limit)
     else:
@@ -271,7 +270,6 @@ def load_external_samples_sharded(
     shard_files = [folder] if folder.is_file() else sorted(folder.glob("*.npz"))
     rng = random.Random(cfg.external.seed if shuffle_seed is None else shuffle_seed)
 
-    # 🔥 Shuffle الشاردات
     external_cfg = getattr(cfg, 'external', None)
     if bool(getattr(external_cfg, 'shuffle', True)):
         rng.shuffle(shard_files)
@@ -307,7 +305,6 @@ def load_external_samples_sharded(
 
         print(f"[SHARD DONE] accepted={result.stats['accepted']}")
 
-        # 🔥 Shuffle داخل الشارد
         samples = result.samples
         if bool(getattr(external_cfg, 'shuffle', True)):
             rng.shuffle(samples)

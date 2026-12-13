@@ -1,6 +1,6 @@
 # Search strength, second pass — 2026-09-23
 
-مراجعة ثانية عدائية (adversarial) لإصلاحات 2026-09-22: هل كانت فعلاً أقوى طريقة؟ الجواب: لا. وجدنا أخطاء حقيقية بقيت في البحث ونظام العقوبات وشاشة الأمان التكتيكية وبوت Lichess ومسار `/fastmove`، وأيضاً أن نتيجة مباراة الأمس لم تكن دليلاً كافياً. كل ما يلي بنفس الأوزان (`models/best_model.pth` لم يُمَسّ).
+A second review found remaining issues in search, tactical screening, the Lichess bot and `/fastmove`. Both revisions used the same historical checkpoint. The earlier match gave the two engines unequal search budgets.
 
 Same checkpoint throughout. Reproduce from `backend/` with `$env:PYTHONPATH = "."`.
 

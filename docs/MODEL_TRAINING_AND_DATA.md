@@ -1,4 +1,43 @@
-# Model Training And Data
+# Training and evaluation
+
+## S3 evaluation
+
+The demo uses the S3 policy and value heads with a search budget that varies by
+game phase. The following historical experiments used a fixed budget to compare
+checkpoints. They sampled 486 positions from recorded games, including missed
+chances and lost advantages. The two runs used the same suite.
+
+| Run | Checkpoint | Simulations | Mean loss (percentage points) | Blunders |
+| --- | --- | ---: | ---: | ---: |
+| Endgame | S3 | 150 | 4.50 | 8.6% |
+| Endgame | Endgame S1 | 150 | 4.60 | 8.6% |
+| Endgame | Endgame S2 | 150 | 4.73 | 9.3% |
+| Alternate | S3 | 150 | 4.55 | 8.8% |
+| Alternate | Alternate | 150 | 4.69 | 9.1% |
+| Alternate | S3 | 0 | 6.01 | 10.3% |
+| Alternate | Alternate | 0 | 5.78 | 10.5% |
+
+Stockfish evaluated the selected moves at 150,000 nodes. The evaluator mapped
+centipawns to an estimated win probability with `1 / (1 + exp(-0.00368208 * cp))`.
+Loss is the positive part of the decrease in that estimate, measured from the
+mover's perspective. A loss of 15 percentage points or more counted as a blunder.
+The suite emphasizes difficult positions. Neither the raw game archive nor the full
+historical training lineage is included. Treat these figures as selection evidence,
+not a benchmark for general playing strength.
+
+### Deployment artifact
+
+The Git LFS file `backend/models/best_model.pth` contains only the S3 state
+dictionary. All 318 tensors matched the original checkpoint exactly after export.
+The file hash changed because training metadata and random generator state were omitted.
+
+- Original S3 SHA-256 `7c11571781c7e6288e955cf6a598368664b8b990604a29aa5915e9aaa71d75af`
+- Served weights SHA-256 `0fb693e347bac5cc71c4c4375e7a7053d3e292f8f481a1888b1e64244fd778bb`
+
+Check `GET /ready` for the running hash. The API requires a complete state dictionary.
+Keep self-play output separate with `--save-dir` to protect the deployed weights.
+
+## Network
 
 The model is trained to imitate strong move choices and evaluate chess positions. It follows an AlphaZero-style shape: a shared residual network produces a Policy Head and a Value Head.
 
@@ -161,7 +200,7 @@ Run the full training loop:
 ```powershell
 cd backend
 $env:PYTHONPATH="."
-python -m app.cli.train --config config/default.yaml --iterations 5 --device cpu
+python -m app.cli.train --config config/default.yaml --iterations 5 --device cpu --save-dir models/selfplay
 ```
 
 ## Replay Buffer
@@ -172,7 +211,7 @@ Self-play samples are saved into the replay buffer. Each sample contains:
 - sparse policy target from MCTS visit distribution
 - final value target
 
-The replay buffer can be saved in shards and reused when training resumes. The training loop can also prefill the replay buffer from external samples before generating new self-play data.
+The replay buffer can be saved in shards and reused when training resumes. A fresh self-play run initializes new weights. Use the training resume path to continue a prior run.
 
 ## Arena Acceptance
 
@@ -206,3 +245,12 @@ external supervised data
   -> better MCTS targets
   -> better future model checkpoints
 ```
+
+## Replay diagnostics
+
+From `backend/`, run `python -m scripts.filter_replay models/replay_buffer --keep 8`
+to preview excess duplicates. Use `--target-index 111` to limit the check to one
+sample's position. Adding `--output models/filtered` writes a new buffer and
+leaves the source unchanged. This replaces the former `tests/filter.py` and
+`tests/filterbystate.py` utilities. It loads a full replay buffer into memory.
+Only load trusted replay files.

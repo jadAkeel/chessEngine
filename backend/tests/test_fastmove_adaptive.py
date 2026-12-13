@@ -2,15 +2,15 @@ import chess
 import os
 import pytest
 
-from app.api.main import (
+from app.api.main import _load_model
+from app.game.tactics import find_mate_in_one
+from app.game.fast_policy import (
     _adaptive_simulations,
     _adaptive_simulation_steps,
     _fastmove_complexity,
-    _find_mate_in_one,
     _has_later_simulation_step,
     _is_decisive_fast_choice,
     _is_light_adaptive_search,
-    _load_model,
     _mcts_confident_enough,
     _move_safety_flags,
     _move_allows_forced_mate_in_two,
@@ -32,7 +32,7 @@ def test_find_mate_in_one_from_reported_game():
     ).split():
         board.push_san(san)
 
-    move = _find_mate_in_one(board)
+    move = find_mate_in_one(board)
 
     assert move is not None
     assert board.san(move) == "Rc8#"

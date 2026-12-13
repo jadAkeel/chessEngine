@@ -1,61 +1,21 @@
-"""
-Lightweight comparison / smoke test between fastmove-like and bestmove-like
-decision paths for the chess engine.
-
-This module tests the analytical / decision-making components of fastmove
-without requiring a neural network model or MCTS. It skips gracefully if
-the model or key dependencies cannot be loaded.
-
-Key differences tested:
-  - fastmove: uses adaptive simulation budgets based on position complexity
-  - bestmove: uses a fixed simulation budget (typically higher)
-
-The tests focus on deterministic chess-analysis functions that are shared
-between both paths, and verify that the adaptive decision logic produces
-sensible simulation budgets for various tactical scenarios.
-"""
+"""Budget heuristics for the policy experiments. Endpoint tests cover live search."""
 
 import chess
-import pytest
 
-
-# =========================================================================
-# 1. Model-dependent imports – skip gracefully if unavailable
-# =========================================================================
-
-try:
-    from app.api.main import (
-        _adaptive_simulations,
-        _adaptive_simulation_steps,
-        _fastmove_complexity,
-        _has_later_simulation_step,
-        _is_decisive_fast_choice,
-        _is_light_adaptive_search,
-        _mcts_confident_enough,
-        _move_safety_flags,
-        _should_use_adaptive_search,
-        MIN_ADAPTIVE_SIMULATIONS,
-        COMPLEX_TOPK_BOOST_THRESHOLD,
-        COMPLEX_TOPK_MAX,
-    )
-    IMPORT_OK = True
-except ImportError as exc:
-    IMPORT_OK = False
-    IMPORT_ERROR = str(exc)
-
-
-pytestmark = pytest.mark.skipif(
-    "not IMPORT_OK",
-    reason=f"Required modules not importable: {IMPORT_ERROR if 'IMPORT_ERROR' in dir() else 'unknown'}",
+from app.game.fast_policy import (
+    _adaptive_simulations,
+    _adaptive_simulation_steps,
+    _fastmove_complexity,
+    _has_later_simulation_step,
+    _is_decisive_fast_choice,
+    _is_light_adaptive_search,
+    _mcts_confident_enough,
+    _move_safety_flags,
+    _should_use_adaptive_search,
+    MIN_ADAPTIVE_SIMULATIONS,
+    COMPLEX_TOPK_BOOST_THRESHOLD,
+    COMPLEX_TOPK_MAX,
 )
-
-
-# =========================================================================
-# 2. Arena-like comparison tests
-# =========================================================================
-
-# Pre-defined tactical positions for testing
-# Each position comes with expected complexity attributes
 
 SMALL_MATE_POSITION = "4k3/8/8/8/8/8/4r3/4K3 w - - 0 1"  # white in check
 QUEEN_CAPTURE_POSITION = "4k3/8/8/8/8/4q3/8/4RK2 w - - 0 1"  # rook can take queen

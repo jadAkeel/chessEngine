@@ -1,5 +1,4 @@
 from pathlib import Path
-import shutil
 import torch
 
 from app.training.replay_buffer import ReplayBuffer
@@ -15,14 +14,8 @@ def main():
     manifest = Path(new_path)
     shard_dir = manifest.with_name(manifest.name + ".d")
 
-    if manifest.exists():
-        if manifest.is_file():
-            manifest.unlink()
-        else:
-            raise RuntimeError(f"{manifest} exists and is not a file")
-
-    if shard_dir.exists():
-        shutil.rmtree(shard_dir)
+    if manifest.exists() or shard_dir.exists():
+        raise FileExistsError(f"Choose a new output path before migrating to {manifest}")
 
     print("=" * 80)
     print("STEP 1: LOAD RAW OLD BUFFER")
@@ -45,7 +38,7 @@ def main():
     print("capacity =", buf.capacity)
     print("policy_size =", buf.policy_size)
 
-    # مهم جدًا: إجبار save() تعتبر كل البافر pending
+    # Mark the entire buffer as pending so save() writes every shard.
     buf._saved_shards = []
     buf._last_saved_uid = 0
 
@@ -86,13 +79,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-
-
-
-
-from app.training.replay_buffer import ReplayBuffer
-from app.infra.config import load_config
-
-#cfg = load_config(None)
-#buf = ReplayBuffer.load_from_path("../models/replay_buffer", cfg=cfg)
-#print(len(buf))

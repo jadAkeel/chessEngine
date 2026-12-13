@@ -1,121 +1,89 @@
-# Chess Engine Project
+# ChessNet
 
-This version has been cleaned up so the backend modules use one consistent configuration system and can run together again.
+[Play a game](https://chessengine-u1ol.onrender.com/) · [API docs](https://chessengine-2.onrender.com/docs) · [Model evaluation](#why-s3)
 
-## What was fixed
+ChessNet is a chess engine built with PyTorch and Monte Carlo tree search (MCTS).
+A React board lets you play the engine as either color or invite a friend to a game by link.
 
-- Unified the config layer and restored backward compatibility for the old `Config` style constants.
-- Fixed constructor/signature mismatches across `ChessNet`, `encode_board`, `predict_boards`, and `MCTS`.
-- Completed flat move indexing with `NUM_MOVES`, `move_to_index`, and `index_to_move`.
-- Repaired engine, self-play, replay buffer, training loop, arena evaluation, API startup, and CLI entry points.
-- Updated backend startup so it loads `backend/config/default.yaml` automatically.
+Try **1. e4** and watch the move list. Increase the level to give the search more
+time, or undo the last turn to try another line. The free API sleeps between visits.
+If it takes a while to start, choose **Play locally** for a simple browser opponent.
+You can switch back to ChessNet without resetting the board.
 
-## Project structure
+![ChessNet after 1. e4 e5, with the board, move list and search level controls](docs/chessnet.png)
 
-- `frontend/` – React + Vite chess UI
-- `backend/app/api/` – FastAPI endpoints and websocket
-- `backend/app/core/` – engine wrapper
-- `backend/app/model/` – neural network + checkpoint helpers
-- `backend/app/mcts/` – MCTS search
-- `backend/app/selfplay/` – self-play data generation
-- `backend/app/training/` – replay buffer + trainer + loop
-- `backend/config/default.yaml` – backend config
+## How it chooses a move
 
-## Backend setup
+1. The [board](frontend/src/pages/ChessHybridApp.jsx) sends the position and move history to
+   [FastAPI](backend/app/api/main.py). A position alone cannot tell the engine how many times it has occurred.
+2. [ChessNet](backend/app/model/network.py) reads 20 board planes. Its policy head scores
+   4,672 move indices and its value head estimates the position for the player to move.
+3. [Search](backend/app/mcts/search.py) explores legal continuations in batches.
+   It can reuse a subtree after the opponent replies. A [tactical check](backend/app/game/tactics.py)
+   catches short forced mates and immediate material losses.
+4. The API returns a move, candidate statistics and timing. The browser checks the move
+   against its current board and discards replies that arrive after an undo or reset.
 
-From the project root:
+## Why S3
 
-```bash
-cd backend
-pip install -r requirements.txt
-```
+The included S3 network has 24 residual blocks, 160 channels and 11,757,287 trainable
+parameters. I chose it for play with search based on two recorded comparisons.
+Each used 486 positions, 150 simulations per position and a Stockfish evaluation
+budget of 150,000 nodes. Lower average loss of estimated winning chances is better.
 
-Run the API:
+| Comparison | S3 | Other checkpoints |
+| --- | ---: | --- |
+| Endgame training variants | 4.50 pp | S1 4.60 pp, S2 4.73 pp |
+| Alternate training run | 4.55 pp | Alternate 4.69 pp |
 
-```bash
-PYTHONPATH=. uvicorn app.api.main:app --reload
-```
+The differences are small. The alternate network did better without search in the
+second comparison. These are historical results on a selected position suite,
+not an Elo rating. [Evaluation method and checkpoint details](docs/MODEL_TRAINING_AND_DATA.md#s3-evaluation)
 
-Health check:
+## Run locally
 
-```bash
-curl http://127.0.0.1:8000/health
-```
-
-## CLI commands
-
-Run training:
-
-```bash
-cd backend
-PYTHONPATH=. python -m app.cli.train --config config/default.yaml --iterations 5 --device cpu
-```
-
-Generate self-play data:
+Use Python 3.11 or 3.12, Node.js 22 and Git LFS. The model is included in the
+repository. You do not need a training dataset or an API key to play.
 
 ```bash
-cd backend
-PYTHONPATH=. python -m app.cli.selfplay --config config/default.yaml --workers 1 --games-per-worker 1 --device cpu
+git clone https://github.com/jadAkeel/chessEngine.git
+cd chessEngine
+git lfs install --local
+git lfs pull
+python -m venv .venv
 ```
 
-Play in terminal:
+Activate the environment with `.\.venv\Scripts\Activate.ps1` in PowerShell or
+`source .venv/bin/activate` in Bash. From the repository root, start the API.
 
 ```bash
-cd backend
-PYTHONPATH=. python -m app.cli.play --config config/default.yaml --device cpu
+python -m pip install -r requirements.txt
+python -m uvicorn app.api.main:app --app-dir backend
 ```
 
-Evaluate a checkpoint:
-
-```bash
-cd backend
-PYTHONPATH=. python -m app.cli.evaluate --config config/default.yaml --model-path models/best_model.pth --device cpu
-```
-
-## Frontend setup
+Open [readiness](http://127.0.0.1:8000/ready) to check the loaded checkpoint.
+In a second terminal, run the frontend and open [localhost:5173](http://localhost:5173).
 
 ```bash
 cd frontend
-npm install
+npm ci
 npm run dev
 ```
 
-The frontend expects the backend to be running locally.
+## Verify a change
 
-## Gemini opponent
+[GitHub Actions](https://github.com/jadAkeel/chessEngine/actions/workflows/checks.yml) runs the Python and JavaScript tests and builds the frontend on pushes to main and pull requests.
 
-Gemini 3.8 Flash is the default AI opponent in the web UI. The existing ChessNet engine remains
-available from the opponent selector, and multiplayer continues to use the existing WebSocket flow.
-
-Configure the Gemini API key on the backend only:
+Run the Python suite from the root with the environment active. The frontend tests
+use Node's built-in test runner.
 
 ```bash
-GEMINI_API_KEY=your_api_key
-GEMINI_MODEL=gemini-3.8-flash
-GEMINI_THINKING_LEVEL=high
+python -m pytest -q
+cd frontend
+npm test
+npm run build
 ```
 
-On Render, set `GEMINI_API_KEY` as a secret for `chess-engine-api`. Never create a
-`VITE_GEMINI_API_KEY`; Vite variables are shipped to the browser. The backend exposes
-`POST /gemini-move` with a JSON body containing only the current `fen`. It validates Gemini's
-structured UCI response against `python-chess` before returning the move.
-
-## Engine strength notes
-
-- `docs/SEARCH_STRENGTH_2026-09-22.md` — search/penalty/time-management repairs with measurements.
-- `docs/SEARCH_STRENGTH_2026-09-23.md` — second pass: repetition draws, batch terminals, LCB, penalty/screen/bot/`/fastmove` fixes, equal-effort match; corrects the 09-22 claims.
-- `docs/ENGINE_STRENGTH_AUDIT.md` — earlier tactical and training-integrity audit.
-- On hybrid P/E-core CPUs keep `system.cpu_threads: 4` (default); more threads makes inference dramatically slower.
-
-## Notes
-
-- If no checkpoint exists, the backend starts with random weights.
-- The network output size is `4672` (`8 * 8 * 73`).
-- With `backend/config/default.yaml`, the policy-value network uses 20 input
-  planes, 160 trunk channels, 24 residual blocks, and exactly 11,757,287
-  trainable parameters (about 11.8 million).
-- The external-training configuration caps ingestion at 75,000,000 samples.
-  The loader supports sharded, streaming ingestion up to that configured cap;
-  this is a capacity limit, not a claim that a complete 75-million-sample run
-  has finished.
-- Training and gameplay are now internally consistent, but engine strength still depends on real training data and checkpoints.
+[Architecture](docs/PROJECT_ARCHITECTURE.md) covers deployment and multiplayer limits.
+[Search examples](docs/MCTS_MOVE_SELECTION_AND_DEMO.md) compare the HTTP endpoints.
+[Training](docs/MODEL_TRAINING_AND_DATA.md) covers supervised learning, self-play and checkpoint selection.

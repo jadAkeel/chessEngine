@@ -15,7 +15,7 @@ import torch
 from app.core.engine import Engine
 from app.infra.config import load_config
 from app.mcts.search import MCTS
-from app.api.main import _move_allows_forced_mate_in_two, _move_allows_valuable_piece_capture
+from app.game.fast_policy import _move_allows_forced_mate_in_two, _move_allows_valuable_piece_capture
 
 
 POSITIONS = {

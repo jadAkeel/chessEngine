@@ -1,41 +1,21 @@
-# External Training Path
+# Supervised training
 
-## الهدف
-هذا المسار مخصص لتدريب النموذج على بيانات خارجية فقط، بدون خلطه مع مسار `self-play` التقليدي.
+Run this command from `backend/` after preparing the dataset described in
+[the data guide](../docs/MODEL_TRAINING_AND_DATA.md).
 
-## ما الذي تغيّر
-- `app/training/loop.py` عاد ليكون خاصًا بـ `self-play` فقط.
-- تمت إضافة مسار مستقل: `app/training/train_external.py`.
-- تمت إضافة واجهة تشغيل: `app/cli/train_external.py`.
-- تمت إضافة قسم `external` في الإعدادات، وملف إعداد منفصل: `config/external_training.yaml`.
-- نقاط الحفظ الخارجية أصبحت منفصلة باسم prefix واضح مثل:
-  - `external_latest_checkpoint.pth`
-  - `external_best_model.pth`
-- تحميل البيانات الخارجية أصبح يسجل بوضوح:
-  - عدد العينات الموجودة في الملف
-  - عدد العينات المفحوصة
-  - عدد العينات المقبولة
-  - عدد العينات المستبعدة بسبب التكرار
-  - عدد العينات المستبعدة بسبب القيم/الحالات غير الصالحة
-- يتم فصل التدريب والتحقّق ببصمة ثابتة للوضعية، تشمل النظير المعكوس أفقيًا وتتجاهل عدّادات النقلات. لا تعتمد عضوية المجموعة على ترتيب الملفات أو قيمة الهدف.
-- هذا فصل حسب الوضعية، وليس حسب المباراة؛ الملفات الحالية لا تحتوي معرّفات المباريات.
-- اسم `best` يعني أقل validation loss على نفس مجموعة التحقّق، وليس أعلى Elo. لا ينفّذ هذا المسار benchmark مباريات تلقائيًا.
-
-## التشغيل
 ```bash
 python -m app.cli.train_external --config config/external_training.yaml
 ```
 
-## ملاحظات
-- dedup الحالي يعتمد على: `state + move_index + value`.
-- إزالة التكرار تشمل العينات عبر الملفات والملفات المتطابقة، أثناء التحميل فقط. لا تُحذف الداتا الأصلية. ذاكرة بصمات العينات تزيد مع عدد العينات المحمّلة.
-- يظل optimizer وscheduler وعدّاد الخطوات مستمرّين بين الدورات، وتُحفظ حالتهم في `external_latest_checkpoint.pth` للاستئناف. ملفات الحفظ القديمة التي لا تتضمن هذه الحالات لا يمكنها استعادتها.
-- ترتيب التدريب يتغيّر بحسب عدد خطوات التدريب؛ مجموعة التحقّق ثابتة. تغيّر مجموعة التحقّق أو معاملات loss يبدأ مقارنة جديدة مع الاحتفاظ بالسجل القديم.
-- يُعطَّل الانعكاس الأفقي للعينات التي ما زالت تحمل حقوق التبييت، لأنه لا يحافظ على قواعد التبييت القياسية.
-- راجع [دراسة قوّة المحرّك](../docs/ENGINE_STRENGTH_AUDIT.md) لنتائج التشخيص وحدود الإصلاحات وأوامر القياس.
-- filtering الحالي يستبعد الحالات التالية:
-  - policy index غير صالح
-  - value غير finite
-  - state يحتوي NaN/Inf
-  - state صفري بالكامل إذا كان `drop_zero_states=true`
-- يمكن تعديل سلوك المسار الخارجي كاملًا من قسم `external` بدون التأثير على `self-play`.
+The [loader](app/training/external_samples.py) reads shards into a bounded replay
+buffer. It filters invalid targets and non-finite states, then assigns equivalent
+positions to the same training or validation split. The split ignores move counters.
+Legacy samples lack game IDs, so positions from one game can appear in both splits.
+
+The [training loop](app/training/train_external.py) keeps optimizer state between
+iterations. It writes `external_latest_checkpoint.pth` for resuming training and
+selects `external_best_model.pth` by validation loss. The validation fingerprint
+and loss coefficients determine whether two runs are comparable.
+
+Before promoting a checkpoint to the web app, compare its moves under the same
+search budget. A lower validation loss alone does not establish stronger play.

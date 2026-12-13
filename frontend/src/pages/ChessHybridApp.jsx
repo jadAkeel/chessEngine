@@ -4,24 +4,22 @@ import { Chessboard } from "react-chessboard";
 import {
   ArrowUpDown,
   Check,
-  CircleEqual,
   Copy,
-  Cpu,
   Globe,
   Loader2,
   LogIn,
   RotateCcw,
   Share2,
-  ShieldAlert,
-  Trophy,
   Undo2,
-  User,
   Users,
   Volume2,
   VolumeX,
   X,
 } from "lucide-react";
 import { initSound, playMoveSoundFor, setSoundEnabled } from "@/utils/sound";
+
+import { ActionButton, EndIcon, Panel, PlayerStrip, Segmented, PIECE_GLYPHS } from "@/components/GameControls";
+import { enPassantCapturedSquare, findKingSquare, formatHistoryMove, getGameEndInfo, historyPayload, materialInfo, practiceMove } from "@/utils/game.mjs";
 
 const DEFAULT_API_BASE_URL = import.meta.env.PROD
   ? "https://chessengine-2.onrender.com"
@@ -71,191 +69,8 @@ function clearRoomFromUrl() {
   window.history.replaceState(null, "", url.toString());
 }
 
-// Text presentation selector: without it iOS draws the pawn as an emoji.
-const PIECE_GLYPHS = { p: "♟︎", n: "♞︎", b: "♝︎", r: "♜︎", q: "♛︎" };
-const PIECE_POINTS = { p: 1, n: 3, b: 3, r: 5, q: 9 };
-const START_COUNTS = { p: 8, n: 2, b: 2, r: 2, q: 1 };
-
-// Pieces each side has taken (by the colour that took them) and the material balance.
-function materialInfo(game) {
-  const onBoard = { w: { p: 0, n: 0, b: 0, r: 0, q: 0 }, b: { p: 0, n: 0, b: 0, r: 0, q: 0 } };
-  let balance = 0;
-  for (const row of game.board()) {
-    for (const piece of row) {
-      if (!piece || piece.type === "k") continue;
-      onBoard[piece.color][piece.type] += 1;
-      balance += (piece.color === "w" ? 1 : -1) * PIECE_POINTS[piece.type];
-    }
-  }
-  const takenBy = { w: [], b: [] };
-  for (const type of ["q", "r", "b", "n", "p"]) {
-    for (let i = onBoard.b[type]; i < START_COUNTS[type]; i += 1) takenBy.w.push(type);
-    for (let i = onBoard.w[type]; i < START_COUNTS[type]; i += 1) takenBy.b.push(type);
-  }
-  return { takenBy, balance };
-}
-
-function isEnPassantMove(move) {
-  return typeof move?.flags === "string" && move.flags.includes("e");
-}
-
-function enPassantCapturedSquare(move) {
-  if (!isEnPassantMove(move)) return null;
-  return `${move.to[0]}${move.from[1]}`;
-}
-
-function formatHistoryMove(move) {
-  if (!isEnPassantMove(move)) return move.san;
-  return move.san.includes("e.p.") ? move.san : `${move.san} e.p.`;
-}
-
-function findKingSquare(game, color) {
-  const board = game.board();
-  for (let rowIndex = 0; rowIndex < board.length; rowIndex += 1) {
-    for (let colIndex = 0; colIndex < board[rowIndex].length; colIndex += 1) {
-      const piece = board[rowIndex][colIndex];
-      if (piece?.type === "k" && piece.color === color) {
-        return `${String.fromCharCode(97 + colIndex)}${8 - rowIndex}`;
-      }
-    }
-  }
-  return null;
-}
-
-function getDrawReason(game) {
-  if (game.isStalemate?.()) return "Stalemate: the side to move has no legal move and is not in check.";
-  if (game.isInsufficientMaterial?.()) return "Insufficient material: neither side can force checkmate.";
-  if (game.isThreefoldRepetition?.()) return "Threefold repetition: the same position occurred three times.";
-  if (game.isDrawByFiftyMoves?.()) return "Fifty-move rule: 50 moves without a pawn move or capture.";
-  return "The game ended in a draw.";
-}
-
-function getGameEndInfo(game, playerColor, isMultiplayer) {
-  if (!game.isGameOver()) return null;
-
-  if (game.isCheckmate()) {
-    const winnerColor = game.turn() === "w" ? "b" : "w";
-    const winnerName = winnerColor === "w" ? "White" : "Black";
-    const playerWon = winnerColor === playerColor;
-    return {
-      tone: playerWon ? "win" : "loss",
-      title: isMultiplayer ? `${winnerName} wins` : playerWon ? "You won" : "You lost",
-      reason: `Checkmate. ${winnerName} trapped the king.`,
-      icon: playerWon ? "trophy" : "alert",
-    };
-  }
-
-  return { tone: "draw", title: "Draw", reason: getDrawReason(game), icon: "draw" };
-}
-
-// Game history for the engine: with it the server sees repetitions and keeps its
-// search tree from one move to the next (moves are UCI from the history's start).
-function historyPayload(game) {
-  const history = game.history({ verbose: true });
-  if (history.length === 0) return {};
-  return { start_fen: history[0].before, moves: history.map((move) => move.lan) };
-}
-
 function createGameId() {
   return globalThis.crypto?.randomUUID?.() || `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
-}
-
-function EndIcon({ icon, className }) {
-  if (icon === "draw") return <CircleEqual className={className} />;
-  if (icon === "trophy") return <Trophy className={className} />;
-  return <ShieldAlert className={className} />;
-}
-
-function ThinkingDots() {
-  return (
-    <span className="inline-flex items-center gap-0.5" aria-label="thinking">
-      {[0, 150, 300].map((delay) => (
-        <span key={delay} className="h-1.5 w-1.5 animate-bounce rounded-full bg-emerald-300" style={{ animationDelay: `${delay}ms` }} />
-      ))}
-    </span>
-  );
-}
-
-function PlayerStrip({ name, detail, color, isEngine, active, thinking, taken, advantage }) {
-  const takenColor = color === "w" ? "text-zinc-500" : "text-zinc-100";
-  return (
-    <div
-      className={`flex h-12 items-center gap-2.5 rounded-xl px-2 transition-colors ${
-        active ? "bg-zinc-800/90 ring-1 ring-emerald-400/40" : "bg-zinc-900/70"
-      }`}
-    >
-      <div
-        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
-          color === "w" ? "bg-zinc-100 text-zinc-900" : "bg-zinc-950 text-zinc-100 ring-1 ring-zinc-700"
-        }`}
-      >
-        {isEngine ? <Cpu className="h-4 w-4" /> : <User className="h-4 w-4" />}
-      </div>
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-2 text-sm leading-tight">
-          <span className="truncate font-semibold text-zinc-100">{name}</span>
-          {detail && <span className="shrink-0 text-xs text-zinc-500">{detail}</span>}
-          {thinking && <ThinkingDots />}
-        </div>
-        <div className="flex h-4 items-center overflow-hidden text-[13px] leading-none">
-          <span className={`truncate tracking-tighter ${takenColor}`}>{taken.map((type) => PIECE_GLYPHS[type]).join("")}</span>
-          {advantage > 0 && <span className="ml-1 shrink-0 text-xs font-medium text-zinc-400">+{advantage}</span>}
-        </div>
-      </div>
-      {active && !thinking && <span className="shrink-0 rounded-md bg-emerald-400/15 px-1.5 py-0.5 text-[11px] font-medium text-emerald-300">to move</span>}
-    </div>
-  );
-}
-
-function Segmented({ options, value, onChange, disabled, label }) {
-  return (
-    <div role="radiogroup" aria-label={label} className="grid gap-1 rounded-xl bg-zinc-950 p-1 ring-1 ring-zinc-800" style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
-      {options.map((option) => {
-        const selected = option.value === value;
-        return (
-          <button
-            key={option.value}
-            type="button"
-            role="radio"
-            aria-checked={selected}
-            disabled={disabled}
-            onClick={() => onChange(option.value)}
-            className={`h-9 rounded-lg text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
-              selected ? "bg-zinc-100 text-zinc-900" : "text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
-            }`}
-          >
-            {option.label}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
-function Panel({ title, icon, children, className = "" }) {
-  return (
-    <section className={`rounded-2xl border border-zinc-800/80 bg-zinc-900/80 p-4 ${className}`}>
-      {title && (
-        <h2 className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-zinc-500">
-          {icon}
-          {title}
-        </h2>
-      )}
-      {children}
-    </section>
-  );
-}
-
-function ActionButton({ children, className = "", ...rest }) {
-  return (
-    <button
-      type="button"
-      className={`flex h-11 items-center justify-center gap-2 rounded-xl text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${className}`}
-      {...rest}
-    >
-      {children}
-    </button>
-  );
 }
 
 export default function ChessHybridApp() {
@@ -266,6 +81,7 @@ export default function ChessHybridApp() {
   const wsRef = useRef(null);
   const engineWarmupPromiseRef = useRef(null);
   const engineRequestRef = useRef(0);
+  const moveController = useRef(null);
   const gameIdRef = useRef(null);
   const confirmTimerRef = useRef(null);
 
@@ -276,6 +92,7 @@ export default function ChessHybridApp() {
   const [nextColor, setNextColor] = useState("w");
   const [flipped, setFlipped] = useState(false);
   const [depth, setDepth] = useState("6");
+  const [practice, setPractice] = useState(false);
   const [engineThinking, setEngineThinking] = useState(false);
   const [engineWarmupStatus, setEngineWarmupStatus] = useState("idle");
   const [warmupStartedAt, setWarmupStartedAt] = useState(0);
@@ -300,7 +117,8 @@ export default function ChessHybridApp() {
   const game = gameRef.current;
   const playerTurn = game.turn() === playerColor;
   const gameOver = game.isGameOver();
-  const engineWaking = !isMultiplayer && engineWarmupStatus === "waking";
+  const opponentName = practice ? "Practice bot" : ENGINE_NAME;
+  const engineWaking = !isMultiplayer && !practice && engineWarmupStatus === "waking";
   const warmupSeconds = warmupStartedAt ? Math.max(0, Math.round((now - warmupStartedAt) / 1000)) : 0;
   const canMove = !gameOver && playerTurn && (isMultiplayer ? roomStatus === "open" : !engineThinking);
   const playerHasMoved = moveHistory.length > (playerColor === "b" ? 1 : 0);
@@ -327,7 +145,10 @@ export default function ChessHybridApp() {
     const code = new URLSearchParams(window.location.search).get("room");
     if (code) joinRoom(code);
     else void warmupEngineServer();
-    return () => window.clearTimeout(confirmTimerRef.current);
+    return () => {
+      window.clearTimeout(confirmTimerRef.current);
+      moveController.current?.abort();
+    };
   }, []);
 
   useEffect(() => {
@@ -388,7 +209,7 @@ export default function ChessHybridApp() {
     };
 
     return () => {
-      socket.onclose = null;
+      socket.onopen = socket.onerror = socket.onclose = socket.onmessage = null;
       socket.close();
       if (wsRef.current === socket) wsRef.current = null;
     };
@@ -519,16 +340,15 @@ export default function ChessHybridApp() {
     setEngineWarmupStatus("waking");
     setWarmupStartedAt(Date.now());
     setNow(Date.now());
-    const warmupPromise = fetch(`${API_BASE_URL}/health`, { cache: "no-store" })
+    const warmupPromise = fetch(`${API_BASE_URL}/ready`, { cache: "no-store", signal: AbortSignal.timeout(120000) })
       .then(async (res) => {
         if (!res.ok) throw new Error(`Health check failed: ${res.status}`);
-        const data = await res.json().catch(() => ({}));
-        if (data.model === false) throw new Error(`${ENGINE_NAME} model is not loaded`);
+        const data = await res.json();
+        if (!data.model || !data.checkpoint_sha256) throw new Error(`${ENGINE_NAME} model is not loaded`);
         setEngineWarmupStatus("ready");
         return true;
       })
-      .catch((err) => {
-        console.error("Engine warmup failed", err);
+      .catch(() => {
         setEngineWarmupStatus("error");
         return false;
       })
@@ -540,20 +360,30 @@ export default function ChessHybridApp() {
     return warmupPromise;
   }
 
-  async function maybePlayEngine(activePlayerColor = playerColor) {
+  async function maybePlayEngine(activePlayerColor = playerColor, local = practice) {
     if (game.isGameOver()) return;
     if (game.turn() === activePlayerColor) return;
 
     const requestId = ++engineRequestRef.current;
     const requestFen = game.fen();
     setEngineThinking(true);
+    setNotice((current) => current?.retry ? null : current);
     try {
+      if (local) {
+        await new Promise((resolve) => window.setTimeout(resolve, 250));
+        if (requestId === engineRequestRef.current) applyEngineMove(practiceMove(game));
+        return;
+      }
       const serverReady = await warmupEngineServer();
-      if (!serverReady) throw new Error("The engine server did not answer");
+      if (requestId !== engineRequestRef.current) return;
+      if (!serverReady) throw new Error("ChessNet is unavailable. Retry or play locally.");
 
       const engineDepth = Number(depth);
       if (!gameIdRef.current) gameIdRef.current = createGameId();
+      const controller = new AbortController();
+      moveController.current = controller;
       const res = await fetch(`${API_BASE_URL}/fastmove`, {
+        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(35000)]),
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -572,25 +402,37 @@ export default function ChessHybridApp() {
       const data = await res.json();
       if (requestId !== engineRequestRef.current) return;
 
-      const uci = data.move || data.moves?.[0]?.uci || data.best_move;
+      const uci = data.move;
       if (!uci) throw new Error("The engine returned no move");
       if (normalizeFen(game.fen()) !== normalizeFen(requestFen)) {
         console.warn("Ignoring stale engine response", { uci, requestFen, currentFen: game.fen() });
         return;
       }
       applyEngineMove(uci, data.fen_after);
-    } catch (err) {
+    } catch {
       if (requestId !== engineRequestRef.current) return;
-      console.error("AI request failed", err);
-      setNotice({ tone: "error", text: err instanceof Error ? err.message : "Engine move failed", retry: true });
+      if (!local) setEngineWarmupStatus("error");
+      setNotice({ tone: "error", text: "Move request failed. Your position is saved on the board.", retry: true });
     } finally {
-      if (requestId === engineRequestRef.current) setEngineThinking(false);
+      if (requestId === engineRequestRef.current) {
+        moveController.current = null;
+        setEngineThinking(false);
+      }
     }
   }
 
   function cancelEngineRequest() {
     engineRequestRef.current += 1;
+    moveController.current?.abort();
     setEngineThinking(false);
+  }
+
+  function switchOpponent(local) {
+    cancelEngineRequest();
+    setPractice(local);
+    setNotice(null);
+    if (!local) void warmupEngineServer();
+    if (!playerTurn) void maybePlayEngine(playerColor, local);
   }
 
   function getMoveOptions(square) {
@@ -714,7 +556,7 @@ export default function ChessHybridApp() {
   }
 
   function hostRoom() {
-    const code = Math.random().toString(36).substring(2, 7);
+    const code = createGameId().slice(0, 8);
     resetBoardState();
     setPlayerColor("w");
     setFlipped(false);
@@ -725,7 +567,10 @@ export default function ChessHybridApp() {
 
   function joinRoom(rawCode) {
     const code = String(rawCode || "").trim().toLowerCase();
-    if (!code) return;
+    if (!/^[a-z0-9]{1,32}$/.test(code)) {
+      setNotice({ tone: "error", text: "Use a room code containing only letters and numbers." });
+      return;
+    }
     resetBoardState();
     setPlayerColor("b");
     setFlipped(false);
@@ -767,10 +612,10 @@ export default function ChessHybridApp() {
     if (gameEndInfo) return gameEndInfo.title;
     if (isMultiplayer && roomStatus === "connecting") return "Connecting to the room…";
     if (isMultiplayer && roomStatus === "closed") return "Disconnected from the room";
-    if (!isMultiplayer && engineThinking) return engineWaking ? `Waking up ${ENGINE_NAME}…` : `${ENGINE_NAME} is thinking…`;
+    if (!isMultiplayer && engineThinking) return engineWaking ? `Waking up ${ENGINE_NAME}…` : `${opponentName} is thinking…`;
     const check = game.isCheck() ? " · check!" : "";
     if (playerTurn) return `Your move${check}`;
-    return `${isMultiplayer ? "Opponent's" : `${ENGINE_NAME}'s`} move${check}`;
+    return `${isMultiplayer ? "Opponent's" : `${opponentName}'s`} move${check}`;
   })();
 
   const endTheme = gameEndInfo?.tone === "win"
@@ -790,8 +635,8 @@ export default function ChessHybridApp() {
     const advantage = color === "w" ? material.balance : -material.balance;
     return {
       color,
-      name: isPlayer ? "You" : isMultiplayer ? "Opponent" : ENGINE_NAME,
-      detail: !isPlayer && !isMultiplayer ? `Level ${depth}` : "",
+      name: isPlayer ? "You" : isMultiplayer ? "Opponent" : opponentName,
+      detail: !practice && !isPlayer && !isMultiplayer ? `Level ${depth}` : "",
       isEngine: !isPlayer && !isMultiplayer,
       active: !gameOver && game.turn() === color,
       thinking: !isPlayer && !isMultiplayer && engineThinking,
@@ -805,6 +650,7 @@ export default function ChessHybridApp() {
       const live = roomStatus === "open";
       return { dot: live ? "bg-emerald-400" : "bg-amber-400", text: live ? "Room live" : roomStatus === "closed" ? "Room offline" : "Connecting", spin: roomStatus === "connecting" };
     }
+    if (practice) return { dot: "bg-sky-400", text: "Local practice" };
     if (engineWarmupStatus === "ready") return { dot: "bg-emerald-400", text: "Engine online" };
     if (engineWarmupStatus === "waking") return { dot: "bg-amber-400", text: `Waking up · ${warmupSeconds}s`, spin: true };
     if (engineWarmupStatus === "error") return { dot: "bg-red-400", text: "Engine offline · retry", retry: true };
@@ -826,7 +672,7 @@ export default function ChessHybridApp() {
             type="button"
             onClick={() => engineBadge.retry && void warmupEngineServer()}
             className={`flex h-9 items-center gap-2 rounded-full border border-zinc-800 bg-zinc-900 px-3 text-xs font-medium text-zinc-300 ${engineBadge.retry ? "hover:border-zinc-600" : "cursor-default"}`}
-            title={engineWarmupStatus === "waking" ? "The free server sleeps when idle and can take up to a minute to wake up." : undefined}
+            title={engineWarmupStatus === "waking" ? "The server may take a minute or more to start after inactivity." : undefined}
           >
             {engineBadge.spin ? <Loader2 className="h-3.5 w-3.5 animate-spin text-amber-300" /> : <span className={`h-2 w-2 rounded-full ${engineBadge.dot}`} />}
             <span className="whitespace-nowrap">{engineBadge.text}</span>
@@ -875,7 +721,8 @@ export default function ChessHybridApp() {
                     <Loader2 className="h-9 w-9 animate-spin text-emerald-300" />
                     <div>
                       <div className="text-base font-semibold text-zinc-100">Waking up {ENGINE_NAME}… {warmupSeconds}s</div>
-                      <div className="mt-1 max-w-xs text-sm text-zinc-400">The free server sleeps when nobody plays. The first move can take up to a minute, then moves are quick.</div>
+                      <div className="mt-1 max-w-xs text-sm text-zinc-400">The server is starting. You can wait for ChessNet or play against a simpler bot in your browser.</div>
+                      <button type="button" className="mt-4 rounded-lg bg-emerald-300 px-4 py-2 text-sm font-medium text-zinc-950" onClick={() => switchOpponent(true)}>Play locally</button>
                     </div>
                   </div>
                 )}
@@ -961,6 +808,15 @@ export default function ChessHybridApp() {
             </div>
             {gameEndInfo && <div className="mt-1 text-sm text-zinc-400">{gameEndInfo.reason}</div>}
 
+            {!isMultiplayer && (practice || engineWarmupStatus === "error") && (
+              <div className="mt-2 text-sm text-zinc-400">
+                {practice ? "Playing a simple local bot without neural search." : "ChessNet is offline."}{" "}
+                <button type="button" className="font-medium text-emerald-300 hover:underline" onClick={() => switchOpponent(!practice)}>
+                  {practice ? "Switch to ChessNet" : "Play locally"}
+                </button>
+              </div>
+            )}
+
             {notice && (
               <div
                 className={`mt-3 flex items-center gap-2 rounded-xl border px-3 py-2 text-sm ${
@@ -1019,9 +875,9 @@ export default function ChessHybridApp() {
                 <div>
                   <div className="mb-1.5 flex items-baseline justify-between text-sm">
                     <span className="text-zinc-300">Engine level</span>
-                    <span className="text-xs text-zinc-500">higher = deeper search</span>
+                    <span className="text-xs text-zinc-500">more time at higher levels</span>
                   </div>
-                  <Segmented label="Engine level" value={depth} onChange={setDepth} disabled={engineThinking} options={LEVELS.map((level) => ({ value: level, label: level }))} />
+                  <Segmented label="Engine level" value={depth} onChange={setDepth} disabled={practice || engineThinking} options={LEVELS.map((level) => ({ value: level, label: level }))} />
                 </div>
               </div>
             </Panel>

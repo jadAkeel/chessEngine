@@ -179,14 +179,12 @@ def main() -> None:
                         total_samples += 1
                         game_samples += 1
 
-                        # 🔥 shard save
                         if len(states) >= shard_size:
                             _save_shard(output_dir, shard_id, states, policy_indices, values, cfg)
 
                             states, policy_indices, values = [], [], []
                             shard_id += 1
 
-                        # 🔥 progress
                         if total_samples % 50000 == 0:
                             elapsed = time.time() - start_time
                             speed = total_samples / max(elapsed, 1e-6)
@@ -197,11 +195,9 @@ def main() -> None:
 
                 board.push(move)
 
-            # 🔥 game log
             if total_games % 100 == 0:
                 print(f"[GAME] #{total_games} -> samples from game={game_samples}")
 
-        # 🔥 last shard
         if states:
             _save_shard(output_dir, shard_id, states, policy_indices, values, cfg)
 

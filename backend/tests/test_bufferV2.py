@@ -93,7 +93,6 @@ def main():
     for i in range(n):
         state, policy, value = buf.buffer[i]
 
-        # dense policy جاهزة من buf.buffer[i]
         pol = np.asarray(policy, dtype=np.float64).reshape(-1)
         ent = normalized_entropy(pol)
         val = float(value)
@@ -105,7 +104,6 @@ def main():
         is_low_prio = np.isfinite(prio) and prio < LOW_PRIORITY_THRESH
         is_dup = i in dup_member
 
-        # score بسيط
         score = 0
         if is_dup:
             score += 2
@@ -116,7 +114,7 @@ def main():
         if is_low_prio:
             score += 1
 
-        # إذا duplicate + draw-like + flat => قوي جدًا للمسح
+        # Flag repeated positions with a flat policy and a near-draw value.
         hard_bad = is_dup and is_draw_like and is_flat
         medium_bad = score >= 3
 

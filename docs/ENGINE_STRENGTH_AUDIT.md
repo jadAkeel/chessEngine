@@ -2,7 +2,7 @@
 
 > Follow-up: [Search strength repair — 2026-09-22](SEARCH_STRENGTH_2026-09-22.md) (virtual loss, FPU, thread plan, penalty caching, tree reuse, clock management).
 
-تمّت إعادة إنتاج ثلاث نقلات خاطئة من مباراة فعلية بنفس الموديل، ثم إصلاح أسباب مباشرة في البحث وحماية القطع وإدارة الوقت. التحسّن المثبت هنا تكتيكي وتشغيلي؛ لم يُقَس ارتفاع Elo بعد، ولم تُعدَّل الأوزان أو ملفات الداتا الأصلية.
+Three mistakes from a recorded game exposed problems in search, piece safety and time management. The same checkpoint was used throughout the investigation. These tests measure tactical behavior and latency. They do not establish an Elo gain.
 
 ## Scope and evidence
 
@@ -105,12 +105,10 @@ python -m scripts.diagnose_engine --simulations 128 --output ../docs/diagnostics
 python -m scripts.diagnose_engine --simulations 256 --time-limit 2 --output ../docs/diagnostics/search_budget_2s.json
 ```
 
-`scripts/diagnose_engine.py` records checkpoint SHA-256, device, thread count, move, completed visits, evaluated leaf depth, time, and independent checks using the existing API safety helpers. It supports `--variants default no_principles batch_one`. These are diagnostic positions, not an Elo benchmark.
+`scripts/diagnose_engine.py` records checkpoint SHA-256, device, thread count, move, completed visits, evaluated leaf depth, time, and independent checks using the shared tactical checks. It supports `--variants default no_principles batch_one`. These are diagnostic positions, not an Elo benchmark.
 
-Baseline measurements were taken from the pre-edit source snapshot with the same checkpoint and configuration. The snapshot is at `C:/Users/10User/AppData/Local/Temp/chess-engine-audit-20260905-013151`; it contains source/tests/config/scripts, not copied model/data artifacts. The repository has no Git history in this workspace.
+The baseline and follow-up used the same historical weights and configuration. See the checkpoint hashes in the [diagnostic records](diagnostics/).
 
 Automated coverage includes losing versus equal exchanges, an abandoned queen, a castled-away knight defender, root value sign, mate selection/avoidance, terminal draws, board restoration, repeated cancellation/engine ownership, deadline results, configuration precedence, history-aware cache keys, disjoint/reproducible dataset partitions, duplicate shards, castling augmentation, validation fingerprint changes, and a real tiny two-iteration training run followed by resume with optimizer steps 1 → 2 → 3.
 
 No production checkpoint was retrained or replaced. No online move, challenge, or game was submitted during this investigation. Changes take effect in a bot process after that process reloads the code. General playing strength, long tactical combinations, and an Elo gain remain unverified until a sufficiently large controlled match evaluation is run.
-
-Continuation context and changed-file inventory: [handoff](ENGINE_STRENGTH_HANDOFF.md).
