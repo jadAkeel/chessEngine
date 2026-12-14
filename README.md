@@ -87,3 +87,10 @@ npm run build
 [Architecture](docs/PROJECT_ARCHITECTURE.md) covers deployment and multiplayer limits.
 [Search examples](docs/MCTS_MOVE_SELECTION_AND_DEMO.md) compare the HTTP endpoints.
 [Training](docs/MODEL_TRAINING_AND_DATA.md) covers supervised learning, self-play and checkpoint selection.
+
+## Chess Model Challenge
+
+The separate [Chess Model Challenge](challenge/README.md) lets two API models
+play each other with the same legal move list and swapped colors. Try the scripted
+replay without a key, or use your own provider credentials for a live match.
+The arena runs independently of ChessNet and its trained checkpoint.
